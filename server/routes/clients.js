@@ -5,16 +5,19 @@ const router = express.Router();
 // Get all clients
 router.get('/', async (req, res) => {
   try {
-    const clients = await Client.find().populate('registeredBy', 'name email').sort({ registrationDate: -1 });
-    res.json({ 
+    const clients = await Client.find()
+      .populate('registeredBy', 'name email')
+      .sort({ registrationDate: -1 });
+
+    res.json({
       success: true,
-      clients 
+      clients
     });
   } catch (error) {
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      message: 'Failed to fetch clients', 
-      error: error.message 
+      message: 'Failed to fetch clients',
+      error: error.message
     });
   }
 });
@@ -23,20 +26,19 @@ router.get('/', async (req, res) => {
 router.post('/register', async (req, res) => {
   try {
     const { name, address, email, phone, registeredBy } = req.body;
-    
-    // Check if client already exists
-    const existingClient = await Client.findOne({ 
-      name: name.trim(), 
-      address: address.trim() 
+
+    const existingClient = await Client.findOne({
+      name: name.trim(),
+      address: address.trim()
     });
-    
+
     if (existingClient) {
-      return res.status(400).json({ 
+      return res.status(400).json({
         success: false,
-        message: 'Client already registered with this name and address' 
+        message: 'Client already registered with this name and address'
       });
     }
-    
+
     const client = new Client({
       name: name.trim(),
       address: address.trim(),
@@ -44,20 +46,20 @@ router.post('/register', async (req, res) => {
       phone: phone || '',
       registeredBy
     });
-    
+
     await client.save();
     await client.populate('registeredBy', 'name email');
-    
-    res.status(201).json({ 
+
+    res.status(201).json({
       success: true,
       message: 'Client registered successfully',
-      client 
+      client
     });
   } catch (error) {
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      message: 'Client registration failed', 
-      error: error.message 
+      message: 'Client registration failed',
+      error: error.message
     });
   }
 });
@@ -66,21 +68,76 @@ router.post('/register', async (req, res) => {
 router.post('/check', async (req, res) => {
   try {
     const { name, address } = req.body;
-    
-    const client = await Client.findOne({ 
-      name: name.trim(), 
-      address: address.trim() 
+
+    const client = await Client.findOne({
+      name: name.trim(),
+      address: address.trim()
     });
+
+    res.json({
+      success: true,
+      isRegistered: !!client,
+      client
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: 'Failed to check client',
+      error: error.message
+    });
+  }
+});
+
+// Update client (Rate Config or other info)
+router.put('/:id', async (req, res) => {
+  try {
+    const { ratePerKg, usdSurcharge } = req.body;
+
+    const updatedClient = await Client.findByIdAndUpdate(
+      req.params.id,
+      { ratePerKg, usdSurcharge },
+      { new: true }
+    );
+
+    if (!updatedClient) {
+      return res.status(404).json({
+        success: false,
+        message: 'Client not found'
+      });
+    }
+
+    res.json({ success: true, client: updatedClient });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: 'Update failed',
+      error: error.message
+    });
+  }
+});
+
+// Add rate configuration to client
+router.post('/:id/rates', async (req, res) => {
+  try {
+    const { shipperAddressPattern, weight, rate } = req.body;
+    const client = await Client.findById(req.params.id);
+    
+    if (!client) {
+      return res.status(404).json({ message: 'Client not found' });
+    }
+    
+    client.rateConfigurations.push({ shipperAddressPattern, weight, rate });
+    await client.save();
     
     res.json({ 
       success: true,
-      isRegistered: !!client,
-      client 
+      message: 'Rate configuration added successfully',
+      rateConfig: client.rateConfigurations[client.rateConfigurations.length - 1]
     });
   } catch (error) {
     res.status(500).json({ 
       success: false,
-      message: 'Failed to check client', 
+      message: 'Failed to add rate configuration', 
       error: error.message 
     });
   }
